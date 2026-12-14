@@ -1,0 +1,30 @@
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: '0 17 * * 5' # Saturday at 01:00 in Asia/Shanghai
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/fongmi'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: fongmi
+          fetch-depth: 0
+      - name: Merge FongMi/TV into fongmi
+        run: |
+          git fetch --no-tags https://github.com/FongMi/TV.git refs/heads/fongmi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge --no-edit FETCH_HEAD
+          git push origin HEAD:refs/heads/fongmi
