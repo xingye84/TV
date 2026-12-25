@@ -2,9 +2,13 @@
 
     <!-- App -->
     <string name="app_name">影视</string>
-    <string name="screenshot_sharing">截图共享已开启</string>
 
     <!-- Live -->
+    <string name="epg_today">今天</string>
+    <string name="epg_tomorrow">明天</string>
+    <string name="epg_yesterday">昨天</string>
+    <string name="epg_day_before_yesterday">前天</string>
+    <string name="epg_outside_catchup_range">超出设置的回看范围</string>
     <string name="live_pass">密码</string>
     <string name="live_refresh">刷新</string>
     <string name="live_line">线路 <xliff:g name="name">%s</xliff:g></string>
@@ -363,6 +367,7 @@
     <string name="player_mpv_conf">mpv.conf</string>
     <string name="player_mpv_gpu_next">gpu-next</string>
     <string name="player_mpv_vulkan">Vulkan</string>
+    <string name="player_mpv_direct_video_output">视频直出</string>
     <string name="player_motion_restart">下次打开视频时应用</string>
     <string name="player_motion">画面补帧</string>
     <string name="player_motion_fps">%1$d fps</string>
@@ -424,7 +429,7 @@
     <string name="error_video_effect_unsupported">当前播放方式不支持画质设置</string>
     <string name="error_video_effect_drm">DRM 视频不支持画质设置</string>
     <string name="error_video_effect_tunnel">隧道模式下不支持画质设置</string>
-    <string name="error_video_effect_dolby_vision_passthrough">杜比视界直通不支持画质设置</string>
+    <string name="error_video_effect_mpv_direct_output">视频直出时不支持画质设置</string>
     <string name="error_play_tvbus">错误代码：<xliff:g name="name">%s</xliff:g></string>
     <string name="error_detail">暂无播放数据</string>
     <string name="error_empty">这里什麽都没有 👀</string>
@@ -527,8 +532,14 @@
     <string name="decoder_mode_hardware_detail">仅使用硬件 MediaCodec 解码</string>
     <string name="decoder_mode_software">软解</string>
     <string name="decoder_mode_software_detail">仅使用软件 MediaCodec 解码</string>
-    <string name="decoder_mode_ffmpeg">软件</string>
+    <string name="decoder_mode_ffmpeg">FFmpeg 软解</string>
     <string name="decoder_mode_ffmpeg_detail">使用 FFmpeg 软件解码</string>
+    <string name="decoder_preferred">指定解码器</string>
+    <string name="decoder_preferred_detail">选择当前格式的系统解码器</string>
+    <string name="decoder_preferred_unavailable">当前轨道没有可选的解码器。</string>
+    <string name="decoder_preferred_name_unavailable">当前轨道无法使用 %1$s</string>
+    <string name="decoder_mode_ffmpeg_audio_detail">用 FFmpeg 在本机解码音频并输出 PCM</string>
+    <string name="decoder_mode_ffmpeg_audio_update">请更新 MPV 模块以使用 FFmpeg 音频软解。</string>
     <string name="decoder_mode_unavailable">当前播放引擎没有可切换的解码模式。</string>
 
     <string name="dialog_action_search_subtitles">搜索字幕</string>

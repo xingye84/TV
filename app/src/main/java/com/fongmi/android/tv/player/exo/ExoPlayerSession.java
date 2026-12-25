@@ -1,5 +1,6 @@
 package com.fongmi.android.tv.player.exo;
 
+import android.app.ActivityManager;
 import android.util.Log;
 
 import androidx.annotation.Nullable;
@@ -11,7 +12,6 @@ import androidx.media3.common.PriorityTaskManager;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.audio.AudioProcessor;
-import androidx.media3.common.util.NullableType;
 import androidx.media3.decoder.ffmpeg.FfmpegMotionInterpolationController;
 import androidx.media3.exoplayer.DecoderManager;
 import androidx.media3.exoplayer.DecoderMode;
@@ -53,7 +53,8 @@ final class ExoPlayerSession {
 
     private static final String TAG = ExoPlayerSession.class.getSimpleName();
     private static final int MAX_PRELOAD_BUFFER_BYTES = 64 * 1024 * 1024;
-    private static final int LIBASS_MAX_RENDER_PIXELS = 1920 * 1080;
+    private static final int LIBASS_MAX_RENDER_PIXELS = 3840 * 2160;
+    private static final int LIBASS_LOW_RAM_MAX_RENDER_PIXELS = 1920 * 1080;
     private static final int LIBASS_MAX_BITMAP_CACHE_SIZE_MB = 48;
     private static final int LIBASS_MAX_GLYPH_COUNT = 4096;
     private static final long PRELOAD_DURATION_MS = 10_000;
@@ -81,6 +82,10 @@ final class ExoPlayerSession {
         DecoderMode audioMode = DecoderMode.fromCommonDecoderMode(PlayerSetting.getDecoderMode(PlayerSetting.ENGINE_EXO, C.TRACK_TYPE_AUDIO));
         DecoderMode videoMode = DecoderMode.fromCommonDecoderMode(PlayerSetting.getDecoderMode(PlayerSetting.ENGINE_EXO, C.TRACK_TYPE_VIDEO));
         this.decoderManager = new DecoderManager(audioMode, videoMode);
+        String audioDecoder = PlayerSetting.getPreferredDecoderName(PlayerSetting.ENGINE_EXO, C.TRACK_TYPE_AUDIO);
+        String videoDecoder = PlayerSetting.getPreferredDecoderName(PlayerSetting.ENGINE_EXO, C.TRACK_TYPE_VIDEO);
+        if (!audioDecoder.isEmpty()) decoderManager.setPreferredDecoderName(C.TRACK_TYPE_AUDIO, audioDecoder);
+        if (!videoDecoder.isEmpty()) decoderManager.setPreferredDecoderName(C.TRACK_TYPE_VIDEO, videoDecoder);
         this.decoderManager.setTunnelingEnabled(OutputSetting.isTunnelingEnabled());
         TrackSelector.Factory decodeTrackSelectorFactory = context -> createTrackSelector();
         SecondaryTextTrackSelector.Factory secondaryTextTrackSelectorFactory = new SecondaryTextTrackSelector.Factory(decodeTrackSelectorFactory);
@@ -198,7 +203,7 @@ final class ExoPlayerSession {
     }
 
     @Nullable
-    private Function<Tracks, @NullableType TrackSelectionOverride> findAudioPreference(MediaItem mediaItem) {
+    private Function<Tracks, @org.jspecify.annotations.Nullable TrackSelectionOverride> findAudioPreference(MediaItem mediaItem) {
         Track track = Track.find(mediaItem.mediaId).stream().filter(item -> item.getType() == C.TRACK_TYPE_AUDIO && !item.isSecondary()).findFirst().orElse(null);
         return track == null ? null : tracks -> TrackUtil.findRestorationOverride(tracks, track);
     }
@@ -239,8 +244,13 @@ final class ExoPlayerSession {
         ExternalFont.Item font = SubtitleSetting.getFont();
         String fontFamily = font == null ? null : font.familyName();
         String fontsDirectory = ExternalFont.getDirectory().getAbsolutePath();
-        LibassConfiguration configuration = new LibassConfiguration.Builder().setFontConfig(fontConfigPath).setFontsDirectory(fontsDirectory).setDefaultFontFamily(fontFamily).setMaximumRenderPixels(LIBASS_MAX_RENDER_PIXELS).setMaximumGlyphCount(LIBASS_MAX_GLYPH_COUNT).setMaximumBitmapCacheSizeMb(LIBASS_MAX_BITMAP_CACHE_SIZE_MB).build();
+        LibassConfiguration configuration = new LibassConfiguration.Builder().setFontConfig(fontConfigPath).setFontsDirectory(fontsDirectory).setDefaultFontFamily(fontFamily).setMaximumRenderPixels(getMaximumLibassRenderPixels()).setMaximumGlyphCount(LIBASS_MAX_GLYPH_COUNT).setMaximumBitmapCacheSizeMb(LIBASS_MAX_BITMAP_CACHE_SIZE_MB).build();
         return new LibassPlaybackSession(configuration);
+    }
+
+    private static int getMaximumLibassRenderPixels() {
+        ActivityManager manager = App.get().getSystemService(ActivityManager.class);
+        return manager != null && manager.isLowRamDevice() ? LIBASS_LOW_RAM_MAX_RENDER_PIXELS : LIBASS_MAX_RENDER_PIXELS;
     }
 
 }

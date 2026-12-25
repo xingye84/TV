@@ -21,7 +21,6 @@ import androidx.media3.common.text.SubtitleOffsets;
 import androidx.media3.common.text.SubtitleSelectionState;
 import androidx.media3.common.util.Consumer;
 import androidx.media3.exoplayer.text.SubtitleTrackInfo;
-import androidx.media3.mpvplayer.MpvDecoderMode;
 import androidx.media3.mpvplayer.MpvPlayer;
 import androidx.media3.mpvplayer.MpvPlayer.VideoOutputOption;
 import androidx.media3.mpvplayer.MpvPlayerConfig;
@@ -104,6 +103,7 @@ public class MpvPlayerEngine implements PlayerEngine, Player.Listener {
     @Override
     public boolean needsRebuild() {
         if (preloadSeconds != MpvUtil.getPreloadSeconds() || !proxyUrl.equals(UrlUtil.getProxyPrefix())) return true;
+        if (player.prefersDirectVideoOutput() != OutputSetting.isMpvDirectVideoOutput()) return true;
         return !player.matchesAndroidOutputPreferences(OutputSetting.isMpvGpuNext(), OutputSetting.isMpvVulkan(), MpvUtil.getMotionFps(), OutputSetting.isAudioPassThrough(), OutputSetting.getDolbyVisionOutputPolicy());
     }
 
@@ -130,8 +130,11 @@ public class MpvPlayerEngine implements PlayerEngine, Player.Listener {
     }
 
     private void onVideoOutputApplied(VideoOutputOption option, boolean enabled) {
-        if (option == VideoOutputOption.GPU_NEXT) OutputSetting.putMpvGpuNext(enabled);
-        else OutputSetting.putMpvVulkan(enabled);
+        switch (option) {
+            case GPU_NEXT -> OutputSetting.putMpvGpuNext(enabled);
+            case VULKAN -> OutputSetting.putMpvVulkan(enabled);
+            case DIRECT_MEDIACODEC -> OutputSetting.putMpvDirectVideoOutput(enabled);
+        }
         effect.applyVideoEffect();
     }
 
@@ -332,9 +335,13 @@ public class MpvPlayerEngine implements PlayerEngine, Player.Listener {
         return player.getUntrimmedDurationMs();
     }
 
+    public boolean supportsAudioDecoderModes() {
+        return player.getSupportedDecoderModes(C.TRACK_TYPE_AUDIO).contains(DecoderMode.FFMPEG);
+    }
+
     @Override
-    public List<DecoderMode> getSupportedDecoderModes(@C.TrackType int trackType) {
-        return MpvDecoderMode.getSupportedModes(trackType);
+    public List<DecoderMode> getAvailableDecoderModes(@C.TrackType int trackType) {
+        return player.getAvailableDecoderModes(trackType);
     }
 
     @Override
@@ -346,6 +353,21 @@ public class MpvPlayerEngine implements PlayerEngine, Player.Listener {
     @Override
     public void setDecoderMode(@C.TrackType int trackType, DecoderMode mode) {
         player.setDecoderMode(trackType, mode);
+    }
+
+    @Override
+    public List<String> getDecoderNames(@C.TrackType int trackType) {
+        return player.getMediaCodecDecoderNames(trackType);
+    }
+
+    @Override
+    public void setPreferredDecoderName(@C.TrackType int trackType, String name) {
+        player.setPreferredDecoderName(trackType, name);
+    }
+
+    @Override
+    public boolean canRetryAfterDecoderNameChange(@Nullable PlaybackException error, @C.TrackType int trackType) {
+        return player.canRetryAfterDecoderNameChange(error, trackType);
     }
 
     @Override

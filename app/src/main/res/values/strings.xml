@@ -4,6 +4,11 @@
     <string name="app_name">TV</string>
 
     <!-- Live -->
+    <string name="epg_today">Today</string>
+    <string name="epg_tomorrow">Tomorrow</string>
+    <string name="epg_yesterday">Yesterday</string>
+    <string name="epg_day_before_yesterday">Day before yesterday</string>
+    <string name="epg_outside_catchup_range">Outside the configured catch-up range</string>
     <string name="live_pass">Pass</string>
     <string name="live_refresh">Refresh</string>
     <string name="live_line">Line <xliff:g name="name">%s</xliff:g></string>
@@ -35,7 +40,6 @@
     <string name="play_next">Next</string>
     <string name="play_prev">Prev</string>
     <string name="play_stop">Stop</string>
-    <string name="screenshot_sharing">Screenshot sharing is active</string>
     <string name="play_repeat">Repeat</string>
     <string name="play_forward">→</string>
     <string name="play_backward">←</string>
@@ -367,6 +371,7 @@
     <string name="player_mpv_conf">mpv.conf</string>
     <string name="player_mpv_gpu_next">gpu-next</string>
     <string name="player_mpv_vulkan">Vulkan</string>
+    <string name="player_mpv_direct_video_output">Direct video output</string>
     <string name="player_motion_restart">Applies the next time you open a video</string>
     <string name="player_motion">Frame interpolation</string>
     <string name="player_motion_fps">%1$d fps</string>
@@ -427,7 +432,7 @@
     <string name="error_video_effect_unsupported">Video settings are unavailable for the current playback mode</string>
     <string name="error_video_effect_drm">Video settings are unavailable for DRM video</string>
     <string name="error_video_effect_tunnel">Video settings are unavailable in tunnel mode</string>
-    <string name="error_video_effect_dolby_vision_passthrough">Video settings are unavailable for Dolby Vision passthrough</string>
+    <string name="error_video_effect_mpv_direct_output">Video settings are unavailable during direct video output</string>
     <string name="error_play_tvbus">Error code: <xliff:g name="name">%s</xliff:g></string>
     <string name="error_detail">No play data</string>
     <string name="error_empty">Nothing here 👀</string>
@@ -546,8 +551,14 @@
     <string name="decoder_mode_hardware_detail">Hardware MediaCodec decoding only</string>
     <string name="decoder_mode_software">Software decode</string>
     <string name="decoder_mode_software_detail">Software MediaCodec decoding only</string>
-    <string name="decoder_mode_ffmpeg">Software</string>
+    <string name="decoder_mode_ffmpeg">FFmpeg software</string>
     <string name="decoder_mode_ffmpeg_detail">FFmpeg software decoding</string>
+    <string name="decoder_preferred">Preferred decoder</string>
+    <string name="decoder_preferred_detail">Choose a system decoder for the current format</string>
+    <string name="decoder_preferred_unavailable">No decoder choices are available for the current track.</string>
+    <string name="decoder_preferred_name_unavailable">%1$s is unavailable for the current track</string>
+    <string name="decoder_mode_ffmpeg_audio_detail">Decode audio locally with FFmpeg and output PCM</string>
+    <string name="decoder_mode_ffmpeg_audio_update">Update the MPV module to use FFmpeg audio decoding.</string>
     <string name="decoder_mode_unavailable">This engine has no selectable decoder modes.</string>
 
     <string name="dialog_action_search_subtitles">Search subtitles</string>

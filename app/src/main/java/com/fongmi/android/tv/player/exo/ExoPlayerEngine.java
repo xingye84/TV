@@ -24,7 +24,6 @@ import androidx.media3.common.text.SubtitleContent;
 import androidx.media3.common.text.SubtitleOffsets;
 import androidx.media3.common.text.SubtitleSelectionState;
 import androidx.media3.common.util.Consumer;
-import androidx.media3.common.util.NullableType;
 import androidx.media3.decoder.ffmpeg.FfmpegMotionInterpolationController;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.LiveWindowRecovery;
@@ -249,8 +248,8 @@ public class ExoPlayerEngine implements PlayerEngine, AnalyticsListener {
     }
 
     @Override
-    public List<DecoderMode> getSupportedDecoderModes(@C.TrackType int trackType) {
-        return androidx.media3.exoplayer.DecoderMode.getSupportedModes(trackType);
+    public List<DecoderMode> getAvailableDecoderModes(@C.TrackType int trackType) {
+        return session.decoderManager().getAvailableDecoderModes(App.get(), trackType);
     }
 
     @Override
@@ -262,6 +261,21 @@ public class ExoPlayerEngine implements PlayerEngine, AnalyticsListener {
     @Override
     public void setDecoderMode(@C.TrackType int trackType, DecoderMode mode) {
         session.decoderManager().setDecoderMode(trackType, mode);
+    }
+
+    @Override
+    public List<String> getDecoderNames(@C.TrackType int trackType) {
+        return session.decoderManager().getDecoderNames(App.get(), trackType);
+    }
+
+    @Override
+    public void setPreferredDecoderName(@C.TrackType int trackType, String name) {
+        session.decoderManager().setPreferredDecoderName(trackType, name);
+    }
+
+    @Override
+    public boolean canRetryAfterDecoderNameChange(@Nullable PlaybackException error, @C.TrackType int trackType) {
+        return session.decoderManager().canRetryAfterDecoderNameChange(error, trackType);
     }
 
     @Override
@@ -321,13 +335,12 @@ public class ExoPlayerEngine implements PlayerEngine, AnalyticsListener {
 
     @Override
     public SideloadedSubtitleSupport getSubtitleAdditionSupport(boolean select) {
-        return navigation.isStarted() ? SideloadedSubtitleSupport.UNAVAILABLE : player.getSubtitleAdditionSupport(select);
+        return navigation.getSubtitleAdditionSupport(select);
     }
 
     @Override
-    public boolean addSubtitleTrack(MediaItem.SubtitleConfiguration subtitle, boolean select, Consumer<@NullableType TrackSelectionOverride> onCompleted) {
-        if (navigation.isStarted()) return false;
-        return player.addSubtitleTrack(subtitle, select, onCompleted);
+    public boolean addSubtitleTrack(MediaItem.SubtitleConfiguration subtitle, boolean select, java.util.function.Consumer<@org.jspecify.annotations.Nullable TrackSelectionOverride> onCompleted) {
+        return navigation.addSubtitleTrack(subtitle, select, onCompleted);
     }
 
     @Override
@@ -370,16 +383,18 @@ public class ExoPlayerEngine implements PlayerEngine, AnalyticsListener {
     }
 
     @Override
-    @Nullable
-    public PreloadTransition consumePreload(Player.PositionInfo previousPosition, Player.PositionInfo position, Runnable onConsumed) {
+    public void consumePreload(Player.PositionInfo previousPosition, Player.PositionInfo position, Runnable onPromoted, Consumer<PreloadTransition> onPrepared) {
         PreloadedMediaItemQueue.Transition transition = session.nextPreload().consume(previousPosition, position);
-        if (transition == null) return null;
-        onConsumed.run();
-        prepareForNewMedia();
-        effect.applyAudioEffect();
-        preload.start(player, transition.source.getMediaItem());
-        transition.removePreviousMediaItem();
-        return new PreloadTransition(transition.previousPositionMs, transition.previousDurationMs);
+        if (transition == null) return;
+        try {
+            onPromoted.run();
+            prepareForNewMedia();
+            effect.applyAudioEffect();
+            preload.start(player, transition.source.getMediaItem());
+            onPrepared.accept(new PreloadTransition(transition.previousPositionMs, transition.previousDurationMs));
+        } finally {
+            transition.removePreviousMediaItem();
+        }
     }
 
     @Override

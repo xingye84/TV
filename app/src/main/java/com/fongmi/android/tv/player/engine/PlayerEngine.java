@@ -18,7 +18,6 @@ import androidx.media3.common.text.SubtitleOffsets;
 import androidx.media3.common.text.SubtitleSelection.PrimaryResult;
 import androidx.media3.common.text.SubtitleSelectionState;
 import androidx.media3.common.util.Consumer;
-import androidx.media3.common.util.NullableType;
 import androidx.media3.exoplayer.source.MediaSource.SideloadedSubtitleSupport;
 import androidx.media3.exoplayer.text.SideloadedSubtitlePlayer;
 import androidx.media3.exoplayer.text.SubtitleTrackInfo;
@@ -77,7 +76,7 @@ public interface PlayerEngine {
 
     void release();
 
-    default List<DecoderMode> getSupportedDecoderModes(@C.TrackType int trackType) {
+    default List<DecoderMode> getAvailableDecoderModes(@C.TrackType int trackType) {
         return List.of();
     }
 
@@ -87,6 +86,17 @@ public interface PlayerEngine {
     }
 
     default void setDecoderMode(@C.TrackType int trackType, DecoderMode mode) {
+    }
+
+    default List<String> getDecoderNames(@C.TrackType int trackType) {
+        return List.of();
+    }
+
+    default void setPreferredDecoderName(@C.TrackType int trackType, String name) {
+    }
+
+    default boolean canRetryAfterDecoderNameChange(@Nullable PlaybackException error, @C.TrackType int trackType) {
+        return false;
     }
 
     default boolean canRetryAfterDecoderChange(@Nullable PlaybackException error, @C.TrackType int trackType, DecoderMode mode) {
@@ -123,9 +133,7 @@ public interface PlayerEngine {
         return false;
     }
 
-    @Nullable
-    default PreloadTransition consumePreload(Player.PositionInfo previousPosition, Player.PositionInfo position, Runnable onConsumed) {
-        return null;
+    default void consumePreload(Player.PositionInfo previousPosition, Player.PositionInfo position, Runnable onPromoted, Consumer<PreloadTransition> onPrepared) {
     }
 
     record PreloadTransition(long previousPositionMs, long previousDurationMs) {
@@ -219,7 +227,7 @@ public interface PlayerEngine {
         return getPlayer() instanceof SideloadedSubtitlePlayer player ? player.getSubtitleAdditionSupport(select) : SideloadedSubtitleSupport.UNAVAILABLE;
     }
 
-    default boolean addSubtitleTrack(MediaItem.SubtitleConfiguration subtitle, boolean select, Consumer<@NullableType TrackSelectionOverride> onCompleted) {
+    default boolean addSubtitleTrack(MediaItem.SubtitleConfiguration subtitle, boolean select, java.util.function.Consumer<@org.jspecify.annotations.Nullable TrackSelectionOverride> onCompleted) {
         return getPlayer() instanceof SideloadedSubtitlePlayer player && player.addSubtitleTrack(subtitle, select, onCompleted);
     }
 

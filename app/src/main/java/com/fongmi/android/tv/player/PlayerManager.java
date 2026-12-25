@@ -138,7 +138,8 @@ public class PlayerManager implements ParseCallback {
     private PlaySpec spec;
     @Nullable private volatile SourceInfo playbackSource;
     private Player player;
-    private String playbackId;
+    private final PlaybackReporter playbackReporter = new PlaybackReporter(this::getPlayer);
+    private volatile String playbackId;
     private long playbackAttempt;
     private long subtitleSelectionRevision;
     @Nullable private PlaySpec translatedTrackSpec;
@@ -181,6 +182,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     public void release() {
+        playbackReporter.clear();
         playbackSource = null;
         startupTimeout.cancel();
         advanceSubtitleSelectionRevision();
@@ -346,6 +348,7 @@ public class PlayerManager implements ParseCallback {
     public void updateKey(String oldKey, String newKey) {
         if (spec == null || !oldKey.equals(spec.getKey())) return;
         spec.setKey(newKey);
+        playbackReporter.updateMediaId(newKey);
         if (playbackSource != null) publishPlaybackSource();
         MediaItem current = player.getCurrentMediaItem();
         if (current != null) player.replaceMediaItem(player.getCurrentMediaItemIndex(), current.buildUpon().setMediaId(newKey).build());
@@ -458,17 +461,44 @@ public class PlayerManager implements ParseCallback {
         return engine == null ? null : engine.getDecoderMode(trackType);
     }
 
-    public List<DecoderMode> getSupportedDecoderModes(@C.TrackType int trackType) {
-        return engine == null ? List.of() : engine.getSupportedDecoderModes(trackType);
+    public boolean supportsMpvAudioDecoderModes() {
+        return engine instanceof MpvPlayerEngine mpv && mpv.supportsAudioDecoderModes();
+    }
+
+    public List<DecoderMode> getAvailableDecoderModes(@C.TrackType int trackType) {
+        return engine == null ? List.of() : engine.getAvailableDecoderModes(trackType);
     }
 
     public void setDecoderMode(@C.TrackType int trackType, DecoderMode mode) {
         DecoderMode previous = getDecoderMode(trackType);
-        if (previous == null || previous == mode || !getSupportedDecoderModes(trackType).contains(mode)) return;
+        if (previous == null || !getAvailableDecoderModes(trackType).contains(mode)) return;
+        boolean hasPreferredDecoder = !getPreferredDecoderName(trackType).isEmpty();
+        if (previous == mode && !hasPreferredDecoder) return;
+        int engineType = getEngine();
         PlaybackException error = player.getPlayerError();
-        changeDecoder(engine.canRetryAfterDecoderChange(error, trackType, mode) ? error : null, () -> {
+        boolean retry = engine.canRetryAfterDecoderChange(error, trackType, mode);
+        changeDecoder(retry ? error : null, () -> {
             engine.setDecoderMode(trackType, mode);
-            PlayerSetting.putDecoderMode(getEngine(), trackType, mode);
+            PlayerSetting.putDecoderMode(engineType, trackType, mode);
+        });
+    }
+
+    public List<String> getDecoderNames(@C.TrackType int trackType) {
+        return engine == null ? List.of() : engine.getDecoderNames(trackType);
+    }
+
+    public String getPreferredDecoderName(@C.TrackType int trackType) {
+        int engineType = getEngine();
+        return engineType == PlayerSetting.ENGINE_MPV ? MpvUtil.getPreferredDecoderName(trackType) : PlayerSetting.getPreferredDecoderName(engineType, trackType);
+    }
+
+    public void setPreferredDecoderName(@C.TrackType int trackType, String name) {
+        if (engine == null || name.equals(getPreferredDecoderName(trackType)) || !getDecoderNames(trackType).contains(name)) return;
+        int engineType = getEngine();
+        PlaybackException error = player.getPlayerError();
+        changeDecoder(engine.canRetryAfterDecoderNameChange(error, trackType) ? error : null, () -> {
+            engine.setPreferredDecoderName(trackType, name);
+            PlayerSetting.putPreferredDecoderName(engineType, trackType, name);
         });
     }
 
@@ -1583,6 +1613,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     private void stopPlayback(boolean episodeTransition) {
+        playbackReporter.clear();
         startupTimeout.cancel();
         advanceSubtitleSelectionRevision();
         timeshift.clear();
@@ -1595,6 +1626,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     public void clearMediaItems() {
+        playbackReporter.clear();
         playbackSource = null;
         startupTimeout.cancel();
         advanceSubtitleSelectionRevision();
@@ -1608,11 +1640,13 @@ public class PlayerManager implements ParseCallback {
         setDanmakuConfig(DanmakuSetting.getConfig());
     }
 
-    public void prepareForReplacement() {
+    public void prepareForReplacement(boolean retry) {
+        playbackReporter.clear();
         cancelSubtitleTranslation();
         timeshift.clear();
         endSpeedPress();
-        reset();
+        if (retry) startupTimeout.cancel();
+        else reset();
         clearPreload();
         stopParse();
     }
@@ -1668,6 +1702,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     public void clear() {
+        playbackReporter.clear();
         playbackSource = null;
         cancelSubtitleTranslation();
         spec = null;
@@ -1740,9 +1775,11 @@ public class PlayerManager implements ParseCallback {
         endSpeedPress();
         PlayerEngine.Type previousType = engine.getType();
         PlaybackSnapshot snapshot = capturePlaybackSnapshot();
-        spec.setIsoEditionIndex(IsoDiscPreparation.isIso(MediaItemFactory.from(spec)) ? snapshot.selectedEditionIndex : C.INDEX_UNSET);
+        boolean iso = IsoDiscPreparation.isIso(MediaItemFactory.from(spec));
         ensureEngine(spec.checkUa());
-        long startPositionMs = prepareSourceRestart(snapshot, previousType != engine.getType());
+        boolean engineChanged = previousType != engine.getType();
+        spec.setIsoEdition(iso ? snapshot.getEditionForRestart(engineChanged) : null);
+        long startPositionMs = prepareSourceRestart(snapshot, engineChanged);
         setMediaItem(Constant.TIMEOUT_PLAY, startPositionMs, false);
         restorePlaybackSettings(snapshot);
     }
@@ -1856,6 +1893,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     public void parse(PlaySpec spec, Result result, boolean useParse, long startPositionMs) {
+        playbackReporter.clear();
         cancelTextSubtitleTranslation();
         stopParse();
         pendingStartPositionMs = startPositionMs;
@@ -1873,6 +1911,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     private void setMediaItem(long timeout, long startPositionMs, boolean newMedia) {
+        if (newMedia) playbackReporter.clear();
         publishPlaybackSource();
         if (spec == null || spec.getUrl() == null) return;
         startMediaItem(timeout, startPositionMs, newMedia, true);
@@ -1898,6 +1937,7 @@ public class PlayerManager implements ParseCallback {
             timeshift.start(spec);
         }
         prepareMediaStart(newMedia, newContent);
+        if (newMedia) playbackReporter.bind(spec.getPlaybackReporter(), spec.getKey());
         loadMediaItem(startPositionMs, newMedia, prepare, playWhenReady);
         notifyDanmakuSourceChanged();
         if (prepare) {
@@ -2245,7 +2285,10 @@ public class PlayerManager implements ParseCallback {
     }
 
     private void applyPreloadTransition(PreloadRequest preload, PlayerEngine.PreloadTransition transition) {
+        if (preloadRequest != preload || playbackSource == null || spec != preload.spec()) return;
         preloadRequest = null;
+        playbackReporter.finish(transition.previousPositionMs(), transition.previousDurationMs());
+        playbackReporter.bind(spec.getPlaybackReporter(), spec.getKey());
         retainSubtitlePublications();
         beginPlaybackAttempt(true);
         endSpeedPress();
@@ -2266,6 +2309,7 @@ public class PlayerManager implements ParseCallback {
         @Override
         public void onEvents(@NonNull Player player, @NonNull Player.Events events) {
             if (player != PlayerManager.this.player) return;
+            playbackReporter.onEvents();
             boolean sourceChanged = events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED, Player.EVENT_TRACKS_CHANGED, Player.EVENT_TRACK_SELECTION_PARAMETERS_CHANGED);
             if (sourceChanged) onSubtitleSourceChanged();
             if (sourceChanged || events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)) resumeAudioTranslationForEpisode();
@@ -2273,11 +2317,10 @@ public class PlayerManager implements ParseCallback {
 
         @Override
         public void onPositionDiscontinuity(@NonNull Player.PositionInfo oldPosition, @NonNull Player.PositionInfo newPosition, int reason) {
+            playbackReporter.onPositionDiscontinuity(oldPosition, newPosition, reason);
             PreloadRequest preload = preloadRequest;
             if (preload == null || playbackSource == null) return;
-            PlayerEngine.PreloadTransition transition = engine.consumePreload(oldPosition, newPosition, () -> adoptPreloadedSource(preload));
-            if (transition == null || preloadRequest != preload || playbackSource == null || spec != preload.spec()) return;
-            applyPreloadTransition(preload, transition);
+            engine.consumePreload(oldPosition, newPosition, () -> adoptPreloadedSource(preload), transition -> applyPreloadTransition(preload, transition));
         }
 
         @Override
